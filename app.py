@@ -17,7 +17,7 @@ from storage import FirebaseLibrary
 
 
 PROJECT = Path(__file__).resolve().parent
-ANSWER_MODEL = "gpt-4.1-mini"
+ANSWER_MODEL = "gpt-6-luna"
 
 st.set_page_config(page_title="Video Q&A", layout="centered")
 st.html("""
