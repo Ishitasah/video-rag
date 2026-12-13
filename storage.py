@@ -8,6 +8,7 @@ from tempfile import NamedTemporaryFile
 
 import firebase_admin
 from firebase_admin import credentials, firestore
+from google.api_core.exceptions import InvalidArgument
 
 
 class FirebaseLibrary:
@@ -79,10 +80,22 @@ class FirebaseLibrary:
 
     def save_index(self, video_id: str, index_id: str, chunks: list[dict], model: str, dimensions: int):
         index = self.db.collection("videos").document(video_id).collection("indexes").document(index_id)
-        for start in range(0, len(chunks), 150):
+        def write_chunks(start: int, end: int):
             batch = self.db.batch()
-            for position in range(start, min(start + 150, len(chunks))):
+            for position in range(start, end):
                 chunk = chunks[position]
                 batch.set(index.collection("chunks").document(f"{position:04d}"), {**chunk, "position": position})
-            batch.commit(timeout=30)
+            try:
+                batch.commit(timeout=30)
+            except InvalidArgument as error:
+                if end - start <= 1 or "transaction too big" not in str(error).lower():
+                    raise
+                middle = (start + end) // 2
+                write_chunks(start, middle)
+                write_chunks(middle, end)
+
+        # Firestore counts index updates toward the transaction size.
+        batch_size = 20
+        for start in range(0, len(chunks), batch_size):
+            write_chunks(start, min(start + batch_size, len(chunks)))
         index.set({"chunk_count": len(chunks), "model": model, "dimensions": dimensions}, timeout=15)
