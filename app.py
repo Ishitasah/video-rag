@@ -86,7 +86,9 @@ def show_answer(message):
                 cited = " · Cited in answer" if citation in message["source_ids"] else ""
                 with st.container(border=True):
                     st.text(f"{citation} · {source_title(source)}")
-                    st.caption(f"Similarity {source['similarity']:.3f}{cited}")
+                    similarity = source["similarity"]
+                    score = f"Similarity {similarity:.3f}" if similarity is not None else "Carried from previous answer"
+                    st.caption(f"{score}{cited}")
                     st.write(source["text"])
                     if video := message.get("youtube_video_id"):
                         url = f"https://www.youtube.com/watch?v={video}&t={int(source['start_s'])}s"
@@ -156,7 +158,11 @@ def chat(library, video_id, name):
             if len(parts) != count:
                 raise ValueError("Some transcript intervals are unavailable. The saved transcript is incomplete.")
             chunks = rag.ensure_index(library, client, video_id, parts)
-            sources = rag.search(chunks, rag.embed(client, [question])[0])
+            model = setting("RAG_ANSWER_MODEL") or ANSWER_MODEL
+            language = next((part["language"] for part in parts if part.get("language")), "")
+            query = rag.prepare_query(client, model, question, messages, language)
+            sources = rag.search(chunks, rag.embed(client, [query])[0])
+            sources = rag.keep_restatement_sources(question, messages, sources)
             status.update(label=f"Found {len(sources)} sources · Writing answer")
             for position, source in enumerate(sources):
                 preview = textwrap.shorten(source["text"], width=115, placeholder="…")
@@ -164,7 +170,7 @@ def chat(library, video_id, name):
                     f'<div class="source-preview" style="animation-delay:{position * 85}ms">'
                     f'<b>{source_title(source)}</b> {escape(preview)}</div>'
                 )
-            reply = rag.answer_question(client, setting("RAG_ANSWER_MODEL") or ANSWER_MODEL, question, sources)
+            reply = rag.answer_question(client, model, question, sources, messages)
             status.update(label=f"Found {len(sources)} sources", state="complete", expanded=False)
         except (GoogleAPIError, OpenAIError) as error:
             status.update(label="Could not complete the answer", state="error")
