@@ -1,0 +1,11 @@
+.venv/
+.streamlit/secrets.toml
+__pycache__/
+*.mp4
+.streamlit/firebase-service-account.json
+.data/
+.env
+.env.*
+*.pem
+*.key
+*-firebase-adminsdk-*.json
