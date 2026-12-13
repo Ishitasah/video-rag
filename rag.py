@@ -170,6 +170,20 @@ def answer_question(client, model: str, question: str, sources: list[dict], hist
     else:
         language = "Hindi" if re.search(r"[\u0900-\u097f]", question) else "English"
     restatement = bool(history and history[-1]["source_ids"] and is_language_only(question))
+    if restatement:
+        previous = history[-1]
+        previous_language = "Hindi" if re.search(r"[\u0900-\u097f]", previous["answer"]) else "English"
+        if language == previous_language:
+            source_numbers = {source["number"]: f"S{i}" for i, source in enumerate(sources, 1)}
+            cited = [
+                source_numbers[source["number"]]
+                for i, source in enumerate(previous.get("sources", []), 1)
+                if f"S{i}" in previous["source_ids"] and source["number"] in source_numbers
+            ]
+            if cited:
+                body = re.sub(r"(?:\s+\[S\d+\])+$", "", previous["answer"])
+                markers = " ".join(f"[{source_id}]" for source_id in cited)
+                return {"answer": f"{body} {markers}", "source_ids": cited}
     recent = (history or [])[-(1 if restatement else 3):]
     task = (
         "Translate or restate only the immediately preceding answer. Preserve its structure and content, "
