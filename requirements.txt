@@ -4,5 +4,4 @@ firebase-admin
 numpy
 scikit-learn
 tiktoken
-youtube-transcript-api>=1.2,<2
 requests

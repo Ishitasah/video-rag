@@ -110,7 +110,11 @@ def dashboard(library):
     if submitted:
         with st.status("Preparing your lecture…", expanded=True) as status:
             try:
-                video_id, name = import_lecture(link, name, language, library, openai_client(), lambda label: status.update(label=label))
+                video_id, name = import_lecture(
+                    link, name, language, library, openai_client(),
+                    lambda label: status.update(label=label),
+                    api_key=setting("SUPADATA_API_KEY"),
+                )
             except (GoogleAPIError, OpenAIError, RequestException) as error:
                 status.update(label="Lecture import paused", state="error")
                 st.error(f"{type(error).__name__}. Check the connection and try again.")
