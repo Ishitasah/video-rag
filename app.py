@@ -78,6 +78,10 @@ def show_bubble(text, role):
 
 def show_answer(message):
     show_bubble(message["answer"], "answer")
+    if message.get("grounding") == "general_knowledge":
+        st.caption("General background · No lecture citation")
+    elif message.get("grounding") == "supplemented":
+        st.caption("Lecture sources and general background")
     if message["sources"]:
         with st.expander("Excerpts Used"):
             st.caption("All excerpts sent to the model, in retrieval order. Similarity measures relevance to your question.")
@@ -88,7 +92,8 @@ def show_answer(message):
                     st.text(f"{citation} · {source_title(source)}")
                     similarity = source["similarity"]
                     score = f"Similarity {similarity:.3f}" if similarity is not None else "Carried from previous answer"
-                    st.caption(f"{score}{cited}")
+                    reason = source.get("reason")
+                    st.caption(f"{reason + ' · ' if reason else ''}{score}{cited}")
                     st.write(source["text"])
                     if video := message.get("youtube_video_id"):
                         url = f"https://www.youtube.com/watch?v={video}&t={int(source['start_s'])}s"
@@ -160,8 +165,18 @@ def chat(library, video_id, name):
             chunks = rag.ensure_index(library, client, video_id, parts)
             model = setting("RAG_ANSWER_MODEL") or ANSWER_MODEL
             language = next((part["language"] for part in parts if part.get("language")), "")
-            query = rag.prepare_query(client, model, question, messages, language)
-            sources = rag.search(chunks, rag.embed(client, [query])[0])
+            topic_key = f"lecture-topic:{video_id}"
+            if topic_key not in st.session_state:
+                status.update(label="Identifying the lecture topics…")
+                try:
+                    st.session_state[topic_key] = rag.lecture_context(client, model, chunks)
+                except OpenAIError:
+                    # Search can still use the indexed captions if the optional overview fails.
+                    st.session_state[topic_key] = ""
+            topic = st.session_state[topic_key]
+            status.update(label="Searching the transcript…")
+            query = rag.prepare_query(client, model, question, messages, language, topic)
+            sources = rag.search(chunks, rag.embed(client, [query])[0], broad=rag.is_broad_request(question))
             sources = rag.keep_restatement_sources(question, messages, sources)
             status.update(label=f"Found {len(sources)} sources · Writing answer")
             for position, source in enumerate(sources):
@@ -170,7 +185,7 @@ def chat(library, video_id, name):
                     f'<div class="source-preview" style="animation-delay:{position * 85}ms">'
                     f'<b>{source_title(source)}</b> {escape(preview)}</div>'
                 )
-            reply = rag.answer_question(client, model, question, sources, messages)
+            reply = rag.answer_question(client, model, question, sources, messages, topic=topic)
             status.update(label=f"Found {len(sources)} sources", state="complete", expanded=False)
         except (GoogleAPIError, OpenAIError) as error:
             status.update(label="Could not complete the answer", state="error")
