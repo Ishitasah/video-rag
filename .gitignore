@@ -9,3 +9,6 @@ __pycache__/
 *.pem
 *.key
 *-firebase-adminsdk-*.json
+
+.streamlit/youtube-oauth-client.json
+client_secret*.json
